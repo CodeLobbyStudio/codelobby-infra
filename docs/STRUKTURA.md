@@ -4,7 +4,7 @@ Na start trzymamy tu tylko rzeczy związane z uruchamianiem całego CodeLobby.
 
 - `local/` — rzeczy do lokalnego developmentu
 - `docker/` — Dockerfile i inne pliki kontenerów
-- `deployment/` — późniejszy deployment
+- `deployment/` — wdrożenie na serwer (instrukcja: `deployment/README.md`)
 - `monitoring/` — monitoring i logowanie
 - `docs/` — krótkie opisy jak to wszystko odpalić
 

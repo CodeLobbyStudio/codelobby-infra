@@ -6,3 +6,7 @@
 *.iml
 
 .DS_Store
+# Gotowe paczki i ustawienia serwera
+deployment/paczki/
+deployment/serwer.conf
+deployment/proba.conf

@@ -1,0 +1,134 @@
+# CodeLobby na jednym serwerze. Silnik uruchamiający kod uczestników to osobny projekt (silnik.sh);
+# łączy się z nim tylko runner. Z internetu widać wyłącznie Caddy (porty 80 i 443).
+name: codelobby
+
+x-java: &java
+  image: eclipse-temurin:21-jre
+  restart: unless-stopped
+  user: "10001:10001"
+  read_only: true
+  tmpfs: ["/tmp:size=256m"]
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  cpuset: ${CPU_USLUG:-0,1}
+  logging: &logi
+    driver: json-file
+    options: { max-size: 20m, max-file: "5" }
+
+services:
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports: ["80:80", "443:443", "443:443/udp"]
+    environment:
+      DOMENA: ${DOMENA:?Wpisz DOMENA w pliku .env}
+      EMAIL_CERTYFIKATU: ${EMAIL_CERTYFIKATU:?Wpisz EMAIL_CERTYFIKATU w pliku .env}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./strona:/srv/strona:ro
+      - caddy_dane:/data
+      - caddy_ustawienia:/config
+    cpuset: ${CPU_USLUG:-0,1}
+    networks: [strona]
+    depends_on:
+      backend: { condition: service_healthy }
+    logging: *logi
+
+  backend:
+    <<: *java
+    command: ["java", "-Xmx${PAMIEC_SERWERA:-768m}", "-XX:+UseSerialGC", "-XX:+ExitOnOutOfMemoryError", "-jar", "/app/backend.jar"]
+    environment:
+      DB_PASSWORD: ${DB_PASSWORD:?Brakuje DB_PASSWORD}
+      JWT_SECRET_BASE64: ${JWT_SECRET_BASE64:?Brakuje JWT_SECRET_BASE64}
+      CODELOBBY_INTERNAL_KEY: ${CODELOBBY_INTERNAL_KEY:?Brakuje CODELOBBY_INTERNAL_KEY}
+      TERMS_VERSION: ${TERMS_VERSION:?Wpisz TERMS_VERSION}
+      MAIL_REQUIRED: ${MAIL_REQUIRED:-true}
+      MAIL_HOST: ${MAIL_HOST:-}
+      MAIL_PORT: ${MAIL_PORT:-587}
+      MAIL_SECURITY: ${MAIL_SECURITY:-starttls}
+      MAIL_USERNAME: ${MAIL_USERNAME:-}
+      MAIL_PASSWORD: ${MAIL_PASSWORD:-}
+      MAIL_FROM: ${MAIL_FROM:-}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
+      GITHUB_CLIENT_ID: ${GITHUB_CLIENT_ID:-}
+      GITHUB_CLIENT_SECRET: ${GITHUB_CLIENT_SECRET:-}
+      SERVER_ADDRESS: 0.0.0.0
+      SERVER_PORT: "8080"
+      SPRING_TASK_SCHEDULING_POOL_SIZE: "4"
+      DB_HOST: db
+      DB_PORT: "5432"
+      DB_NAME: codelobby
+      DB_USER: codelobby
+      # Za Caddy: prawdziwy adres odwiedzającego i to, że strona jest na HTTPS (ciasteczko Secure).
+      FORWARD_HEADERS_STRATEGY: native
+      SIGN_IN_ALLOWED_ORIGINS: https://${DOMENA}
+      RUNNER_BASE_URL: http://runner:8081
+      CODELOBBY_SPEED_RANKING_RUNNER_URL: http://runner:8081
+      CODELOBBY_SPEED_RANKING_RUNNER_KEY: ${CODELOBBY_INTERNAL_KEY:?Brakuje CODELOBBY_INTERNAL_KEY}
+    volumes: ["./backend.jar:/app/backend.jar:ro"]
+    networks: [strona, wewnetrzna, baza]
+    depends_on:
+      db: { condition: service_healthy }
+      runner: { condition: service_healthy }
+    healthcheck: &zdrowie
+      test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/127.0.0.1/8080 && printf \"GET /actuator/health HTTP/1.0\\r\\n\\r\\n\" >&3 && grep -q UP <&3'"]
+      interval: 5s
+      timeout: 4s
+      start_period: 90s
+      retries: 12
+
+  runner:
+    <<: *java
+    command: ["java", "-Xmx${PAMIEC_RUNNERA:-512m}", "-XX:+UseSerialGC", "-XX:+ExitOnOutOfMemoryError", "-jar", "/app/runner.jar"]
+    environment:
+      RUNNER_BIND_ADDRESS: 0.0.0.0
+      RUNNER_PORT: "8081"
+      CODELOBBY_INTERNAL_KEY: ${CODELOBBY_INTERNAL_KEY:?Brakuje CODELOBBY_INTERNAL_KEY}
+      RUNNER_JUDGE0_ARTIFACT_KEY: ${KLUCZ_SILNIKA:?Brakuje KLUCZ_SILNIKA}
+      RUNNER_SUBMIT_ENABLED: "true"
+      RUNNER_SPEED_RANKING_ENABLED: "true"
+      JUDGE0_LARGE_HOST_REPORTS: "true"
+      JUDGE0_URL: http://server:2358
+      JUDGE0_POLL_INTERVAL: 200ms
+      # Tyle, ile piaskownic ma silnik (LICZBA_PIASKOWNIC).
+      RUNNER_EXECUTION_MAX_ACTIVE: ${LICZBA_PIASKOWNIC:-3}
+      RUNNER_EXECUTION_MAX_PENDING: "64"
+    volumes: ["./runner.jar:/app/runner.jar:ro"]
+    networks: [wewnetrzna, silnik]
+    healthcheck:
+      <<: *zdrowie
+      test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/127.0.0.1/8081 && printf \"GET /actuator/health HTTP/1.0\\r\\n\\r\\n\" >&3 && grep -q UP <&3'"]
+
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: codelobby
+      POSTGRES_USER: codelobby
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?Brakuje DB_PASSWORD}
+    command: ["postgres", "-c", "shared_buffers=256MB", "-c", "effective_cache_size=1GB", "-c", "max_connections=50"]
+    shm_size: 128m
+    cpuset: ${CPU_USLUG:-0,1}
+    volumes: ["baza_dane:/var/lib/postgresql/data"]
+    networks: [baza]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U codelobby -d codelobby"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    logging: *logi
+
+networks:
+  strona:
+  wewnetrzna: { internal: true }
+  baza: { internal: true }
+  # Sieć projektu silnika; tworzy ją silnik.sh.
+  silnik:
+    external: true
+    name: ${SIEC_SILNIKA:-codelobby-runner-modern_default}
+
+volumes:
+  caddy_dane:
+  caddy_ustawienia:
+  baza_dane:

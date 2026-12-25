@@ -1,0 +1,14 @@
+# Skopiuj do serwer.conf (nie trafia do git) i uzupełnij.
+# Gdzie wysłać: użytkownik@adres. Logowanie kluczem SSH, bez hasła.
+SERWER=root@ADRES_IP
+# Klucz SSH, jeśli nie jest to domyślny ~/.ssh/id_ed25519.
+KLUCZ_SSH=
+DOMENA=codelobby.dev
+# Przyciski na ekranie logowania; tylko te, do których są klucze w .env na serwerze. Puste: sam e-mail.
+LOGOWANIE=google,github
+# Firma, u której stoi serwer: tę nazwę podają Polityka prywatności i „Dla prowadzących”.
+HOSTING="netcup GmbH (Niemcy)"
+# Skąd wziąć kod.
+STRONA=/c/sciezka/do/codelobby-web
+BACKEND=/c/sciezka/do/codelobby-backend
+RUNNER=/c/sciezka/do/codelobby-runner
