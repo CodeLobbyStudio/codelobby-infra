@@ -1,0 +1,71 @@
+# Strona i /api pod jednym adresem. Certyfikat HTTPS Caddy zdobywa i odnawia sam.
+{
+	email {$EMAIL_CERTYFIKATU}
+}
+
+www.{$DOMENA} {
+	redir https://{$DOMENA}{uri} permanent
+}
+
+{$DOMENA} {
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options nosniff
+		Referrer-Policy strict-origin-when-cross-origin
+		Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=(), usb=()"
+		Cross-Origin-Opener-Policy same-origin
+		# Skrypty i połączenia tylko z własnego adresu. Style w kodzie strony ustawia sam edytor.
+		Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
+		-Server
+	}
+
+	handle /api/* {
+		# Dane (JSON) idą ściśnięte: wyniki całej grupy czy zadanie z setką testów kurczą się kilkanaście razy.
+		# Strumień zdarzeń lobby (text/event-stream) zostaje nieściśnięty i idzie od razu.
+		encode {
+			zstd
+			gzip
+			match {
+				header Content-Type application/json*
+			}
+		}
+		request_body {
+			max_size 10MB
+		}
+		reverse_proxy backend:8080 {
+			# Strumień zdarzeń lobby idzie od razu, bez zbierania w większe porcje.
+			flush_interval -1
+		}
+	}
+
+	# Dla programu, który pilnuje, czy strona działa.
+	handle /zdrowie {
+		rewrite * /actuator/health
+		reverse_proxy backend:8080
+	}
+
+	# Pliki z sumą kontrolną w nazwie: raz pobrane, zostają w przeglądarce.
+	handle /assets/* {
+		root * /srv/strona
+		header Cache-Control "public, max-age=31536000, immutable"
+		file_server {
+			precompressed br gzip
+		}
+	}
+
+	handle /fonts/* {
+		root * /srv/strona
+		header Cache-Control "public, max-age=2592000"
+		file_server
+	}
+
+	handle {
+		root * /srv/strona
+		header Cache-Control "no-cache"
+		# Strony publiczne mają własne pliki z treścią, dla wyszukiwarek i asystentów (scripts/readablePages.ts).
+		try_files {path} {path}.html /index.html
+		file_server {
+			precompressed br gzip
+		}
+	}
+}
