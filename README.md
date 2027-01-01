@@ -1,91 +1,46 @@
-
-## Lokalny PostgreSQL
-
-Baza danych CodeLobby działa w Dockerze, niezależnie od innych projektów.
-
-### Wymagania
-- Docker Desktop
-- Docker Compose
-
-### Pierwsze uruchomienie
-
-Skopiuj przykładową konfigurację:
-
-    Copy-Item .env.example .env
-
-W pliku `.env` ustaw własne hasło PostgreSQL.
-
-Uruchom bazę:
-
-    docker compose --env-file .env -f local/compose.yaml up -d
-
-### Sprawdzenie statusu
-
-    docker compose --env-file .env -f local/compose.yaml ps
-
-Kontener powinien mieć status `healthy`.
-
-### Połączenie z bazą
-
-    docker compose --env-file .env -f local/compose.yaml exec postgres psql -U codelobby -d codelobby
-
-### Zatrzymanie bazy
-
-    docker compose --env-file .env -f local/compose.yaml stop
-
-### Ponowne uruchomienie
-
-    docker compose --env-file .env -f local/compose.yaml start
-
-### Konfiguracja połączenia
-
-Host: 127.0.0.1
-Port: 55433
-Database: codelobby
-Username: codelobby
-Password: wartość z lokalnego pliku .env
-
-Dane PostgreSQL są przechowywane w osobnym wolumenie Dockera.
-
-Nie używaj `docker compose down -v`, jeśli chcesz zachować dane.
-
-
-
 # CodeLobby Infrastructure
 
-Infrastructure and deployment configuration for **CodeLobby**.
+Local database and server deployment of [CodeLobby](https://codelobby.dev).
 
-## Responsibilities
+| Path             | What is there                                                                                                                        |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| `local/`         | PostgreSQL for local development (Docker Compose)                                                                                    |
+| `deployment/`    | Scripts that build CodeLobby and run it on one server behind Caddy with HTTPS. Steps are in [deployment/README.md](deployment/README.md), in Polish |
+| `.env.example`   | Settings of the local database, without secrets                                                                                      |
+| `docs/`          | Notes on the layout of this repository                                                                                               |
 
-This repository will contain configuration for running the CodeLobby services together, including:
+## Local PostgreSQL
 
-- local development infrastructure
-- container orchestration
-- service networking
-- database and queue configuration
-- deployment configuration
-- reverse proxy and TLS configuration
-- monitoring and observability configuration
-- runner infrastructure and resource limits
+You need Docker with Compose. The database runs in its own container and volume, apart from other projects.
 
-## Services
+```sh
+cp .env.example .env        # then set your own POSTGRES_PASSWORD in .env
+docker compose --env-file .env -f local/compose.yaml up -d
+docker compose --env-file .env -f local/compose.yaml ps
+```
 
-The target system consists of:
+On Windows PowerShell use `Copy-Item .env.example .env`. The container is ready when its status is `healthy`.
 
-- `codelobby-web`
-- `codelobby-backend`
-- `codelobby-runner`
-- PostgreSQL
-- a submission queue / broker when introduced
+| Setting  | Value                        |
+| -------- | ---------------------------- |
+| Host     | `127.0.0.1`                  |
+| Port     | `55433`                      |
+| Database | `codelobby`                  |
+| User     | `codelobby`                  |
+| Password | the one in your local `.env` |
 
-## Security
+Useful commands:
 
-Do **not** commit secrets to this repository.
+```sh
+docker compose --env-file .env -f local/compose.yaml exec postgres psql -U codelobby -d codelobby
+docker compose --env-file .env -f local/compose.yaml stop
+docker compose --env-file .env -f local/compose.yaml start
+```
 
-Keep credentials such as database passwords, API keys, signing secrets and deployment keys in environment variables or GitHub Secrets. Commit only safe example configuration such as `.env.example`.
+The data stays in a Docker volume. Do not run `docker compose down -v` if you want to keep it.
 
-## Development workflow
+## Deployment
 
-Track infrastructure work in the **CodeLobby Development** GitHub Project. Use focused Issues, feature branches and reviewed Pull Requests targeting `main`.
+One server runs the site, the backend, the runner and the database. `deployment/wdroz.sh` builds a release and puts it on the server; `deployment/serwer/` holds what runs there.
 
-> Early-stage project. Infrastructure will be introduced incrementally as the first end-to-end MVP is implemented.
+Passwords and keys live only on the server. This repository has templates with placeholders (`deployment/serwer/env.wzor`, `deployment/serwer.conf.wzor`) and must never contain real values.
