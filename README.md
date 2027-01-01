@@ -7,7 +7,6 @@ Local database and server deployment of [CodeLobby](https://codelobby.dev).
 | `local/`         | PostgreSQL for local development (Docker Compose)                                                                                    |
 | `deployment/`    | Scripts that build CodeLobby and run it on one server behind Caddy with HTTPS. Steps are in [deployment/README.md](deployment/README.md), in Polish |
 | `.env.example`   | Settings of the local database, without secrets                                                                                      |
-| `docs/`          | Notes on the layout of this repository                                                                                               |
 
 ## Local PostgreSQL
 
